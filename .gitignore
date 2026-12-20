@@ -6,3 +6,13 @@ node_modules/
 !/data/.gitkeep
 *.token
 fixture-*/
+
+# Local credentials and runtime files
+imdb.txt
+*.dpapi
+*.dpapi.tmp
+tunnel.id
+session.json
+pending.json
+*.key
+*.pem

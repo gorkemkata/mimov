@@ -1,3 +1,4 @@
+import {execFileSync} from 'node:child_process';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {mkdtempSync,mkdirSync,copyFileSync,writeFileSync,rmSync} from 'node:fs';
@@ -10,16 +11,18 @@ test('IMDb MCP offline', async t=>{
   const client=new Client({name:'offline',version:'1'});
   t.after(async()=>{await client.close();rmSync(dir,{recursive:true,force:true});});
   mkdirSync(dir+'/data');
-  copyFileSync('server.mjs',dir+'/server.mjs');
+  for(const file of ['server','account','taste','refresh'])copyFileSync(file+'.mjs',dir+'/'+file+'.mjs');
   copyFileSync('cinema.mjs',dir+'/cinema.mjs');
   writeFileSync(dir+'/mock.mjs',`
     process.env.TMDB_READ_TOKEN='fixture';
-    globalThis.fetch=async url=>({ok:true,json:async()=>url.includes('/reviews')?
+    globalThis.fetch=async (url,options)=>({ok:true,json:async()=>url.includes('/account?')?{id:4}:
+      options.method==='POST'?{success:true,path:new URL(url).pathname,body:JSON.parse(options.body)}:
+      url.includes('/reviews')?
       {total_results:1,results:[{content:'Sample'}]}:
       {title:'Test',imdb_id:'tt7',genres:[],credits:{crew:[],cast:[{id:1,name:'G'}]}}});
   `);
   await client.connect(new StdioClientTransport({command:process.execPath,args:['--import','./mock.mjs','server.mjs'],cwd:dir}));
-  assert.equal((await client.listTools()).tools.length,8);
+  assert.equal((await client.listTools()).tools.length,15);
   const call=(name,args={})=>client.callTool({name,arguments:args});
   const result=async(name,args)=>JSON.parse((await call(name,args)).content[0].text);
   assert.ok((await call('taste_profile')).isError);
@@ -28,6 +31,19 @@ test('IMDb MCP offline', async t=>{
   const query={list:'watchlist',maxMinutes:100,unratedOnly:true};
   assert.ok((await call('search_library',query)).isError);
   writeFileSync(dir+'/data/ratings.csv',header+',Your Rating\ntt1,A,80,"Drama, Comedy",D,Movie,9\ntt4,Z,86,Drama,E,Movie,7');
+  const picks=await result('recommend_watchlist',{maxMinutes:100});
+  assert.deepEqual(picks.picks.map(f=>f.id),['tt2']);
+  const mark={media:'movie',tmdbId:9,field:'favorite',enabled:true};
+  assert.ok((await call('tmdb_mark',mark)).isError);
+  writeFileSync(dir+'/data/session.json',JSON.stringify({session_id:'dummy'}));
+  const marked=await result('tmdb_mark',mark);
+  assert.equal(marked.path,'/3/account/4/favorite');
+  assert.equal(marked.body.favorite,true);
+  assert.ok((await call('tmdb_rate',{media:'movie',tmdbId:2,value:12})).isError);
+  assert.equal((await result('tmdb_rate',{media:'tv',tmdbId:2,value:8.5})).body.value,8.5);
+  assert.ok((await call('tmdb_create_list',{name:'x'})).isError);
+  assert.equal((await result('tmdb_create_list',{name:'x',approvePublic:true})).path,'/3/list');
+  assert.equal((await result('tmdb_add_movie',{listId:2,tmdbId:3})).body.media_id,3);
   const q={name:'Test',films:[{id:'tt1',title:'A'}]};
   await result('add_to_list',q);
   assert.equal((await result('add_to_list',q)).total,1);
@@ -46,5 +62,28 @@ test('IMDb MCP offline', async t=>{
   assert.equal(r.items[0].title,'B, Ç');
   assert.equal((await result('search_library',{list:'ratings',minRating:8,director:'d'})).items[0].inWatchlist,true);
   assert.ok((await call('search_library',{list:'ratings',limit:500})).isError);
+  const refresh=()=>execFileSync(process.execPath,['server.mjs','--refresh',dir],{cwd:dir,stdio:'pipe'});
+  const file=dir+'/ratings (1).csv';
+  writeFileSync(file,header+',Your Rating\ntt7,Z,80,Drama,D,Movie,9');
+  const {utimesSync}=await import('node:fs');
+  const later=new Date(Date.now()+3000);
+  utimesSync(file,later,later);
+  assert.throws(refresh);
+  writeFileSync(file,header+',Your Rating\ntt1,A,80,Drama,D,Movie,9\ntt4,Z,86,Drama,E,Movie,9');
+  utimesSync(file,later,later);
+  refresh();
+  assert.equal((await result('taste_profile')).average,9);
 });
 
+test('chronological validation with no future ratings in training',async()=>{
+  const {validate,recommend}=await import('./taste.mjs');
+  const ratings=new Map();
+  for(let i=1;i<=10;i++){
+    const id='tt'+i;
+    ratings.set(id,{id,type:'Movie',rating:i<=8?6:10,date:'2025-01-'+String(i).padStart(2,'0'),
+      genres:['Drama'],cast:[],crew:[],directors:['D']});
+  }
+  const db={ratings,watchlist:new Map(ratings)};
+  assert.deepEqual(validate(db),{trained:8,heldOut:2,cutoff:'2025-01-09',mae:4,meanOnlyMAE:4});
+  assert.equal(recommend(db).candidates,0);
+});

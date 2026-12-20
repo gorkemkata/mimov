@@ -6,7 +6,12 @@
     "test": "node --test",
     "start": "node server.mjs",
     "check": "node server.mjs --check",
-    "enrich": "node server.mjs --enrich"
+    "enrich": "node server.mjs --enrich",
+    "refresh": "node server.mjs --refresh",
+    "profile": "node server.mjs --profile",
+    "tmdb:login": "node server.mjs --login",
+    "tmdb:finish": "node server.mjs --finish",
+    "verify": "node verify.mjs"
   },
   "keywords": [],
   "author": "",

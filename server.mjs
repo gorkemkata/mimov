@@ -1,13 +1,14 @@
-import {actors,readLocal,save,enrich,context,findMovie,localLists} from './cinema.mjs';
+import {train,movies,recommend,validate} from './taste.mjs';
+import {registerAccount,authorize} from './account.mjs';
+import {actors,readLocal,save,context,findMovie,localLists} from './cinema.mjs';
 import {readFileSync} from 'node:fs';
 import {parse} from 'csv-parse/sync';
 import {McpServer} from '@modelcontextprotocol/sdk/server/mcp.js';
 import {StdioServerTransport} from '@modelcontextprotocol/sdk/server/stdio.js';
 import {z} from 'zod';
 
-function read(name) {
-  let raw;
-  try { raw = readFileSync(new URL('./data/'+name+'.csv',import.meta.url)); }
+function read(name,raw) {
+  try { raw ??= readFileSync(new URL('./data/'+name+'.csv',import.meta.url)); }
   catch(e) { if(e.code==='ENOENT') return null; throw Error(name+' okunamadı'); }
   let rows;
   try { rows=parse(raw,{bom:true,columns:true,skip_empty_lines:true,trim:true}); }
@@ -29,7 +30,12 @@ function library(optional=false) {
   const ratings=read('ratings'), watchlist=read('watchlist');
   if(!optional && !ratings && !watchlist) throw Error('data klasörüne ratings.csv veya watchlist.csv ekle.');
   const cast=readLocal('cast.json',{});
-  for(const f of ratings?.values()??[])f.cast=cast[f.id]??[];
+  const credits=readLocal('credits.json',{});
+  for(const f of [...(ratings?.values()??[]),...(watchlist?.values()??[])]){
+    f.cast=credits[f.id]?.cast??cast[f.id]??[];
+    f.crew=credits[f.id]?.crew??[];
+    if(!f.directors.length)f.directors=f.crew.filter(p=>p.job==='Director').map(p=>p.name);
+  }
   return {ratings,watchlist};
 }
 function summary({ratings,watchlist}) {
@@ -44,7 +50,7 @@ function summary({ratings,watchlist}) {
     return [...groups].map(([name,list])=>({name,count:list.length,average:mean(list)}))
       .sort((a,b)=>b.count-a.count||b.average-a.average).slice(0,20);
   }
-  return {actorStats:actors(ratings),ratings:ratings?.size??null,watchlist:watchlist?.size??null,average:mean(films),
+  return {movieProfile:films.some(f=>f.type==='Movie')?train(movies({ratings})).profile:null,actorStats:actors(ratings),ratings:ratings?.size??null,watchlist:watchlist?.size??null,average:mean(films),
     genres:group('genres'),mostRatedDirectors:group('directors')};
 }
 function search(db,q) {
@@ -58,7 +64,7 @@ function search(db,q) {
        (q.director&&!f.directors.some(d=>matches(d,q.director))) ||
        (q.maxMinutes&&(!f.minutes||f.minutes>q.maxMinutes)) ||
        (q.minRating&&(!rating||rating<q.minRating)) || (q.unratedOnly&&rating)) continue;
-    items.push({...f,rating,inWatchlist:db.watchlist?.has(f.id)??null});
+    const {cast,crew,...basic}=f; items.push({...basic,rating,inWatchlist:db.watchlist?.has(f.id)??null});
   }
   const key=q.sort??'rating';
   items.sort((a,b)=>key==='date'?(b.date??'').localeCompare(a.date??''):(b[key]??0)-(a[key]??0));
@@ -109,10 +115,23 @@ register('selected_reviews','Kullanıcının seçtiği yerel IMDb ve Letterboxd 
     const rows=readLocal('reviews-'+q.imdbId+'.json',[]);
     return {total:rows.length,items:rows.slice(q.offset??0,(q.offset??0)+8)};
   },'local');
-if(process.argv.includes('--enrich')) {
-  try {await enrich(library().ratings);}catch(e){console.error(e.message);process.exitCode=1;}
+registerAccount(server);
+register('recommend_watchlist','Rank unrated watchlist movies using personal scores for cast, directors, writers and genres. Estimates are uncertain. Unrated does not mean unseen.',
+  {maxMinutes:z.number().int().positive().optional(),genre:term,limit:z.number().int().min(1).max(20).optional()},recommend);
+if(process.argv.includes('--refresh')){
+  try{(await import('./refresh.mjs')).refresh(read,process.argv[3]);}
+  catch(e){console.error('Refresh failed:',e.message);process.exitCode=1;}
+} else if(process.argv.includes('--login')||process.argv.includes('--finish')){
+  try{await authorize(process.argv.includes('--finish'));}
+  catch(e){console.error(e.message);process.exitCode=1;}
+} else if(process.argv.includes('--profile')){
+  const db=library();
+  const result={profile:train(movies(db)).profile,test:validate(db),recommendations:recommend(db)};
+  save('profile.json',result);
+  console.log(JSON.stringify({test:result.test,average:result.profile.mean,top:result.recommendations.picks.map(p=>p.title)}));
+} else if(process.argv.includes('--enrich')) {
+  try {await (await import('./sync.mjs')).sync(library());}catch(e){console.error(e.message);process.exitCode=1;}
 } else if(process.argv.includes('--check')) {
   try {const {ratings,watchlist}=library(); console.log({ratings:ratings?.size,watchlist:watchlist?.size});}
   catch(e){console.error(e.message);process.exitCode=1;}
 } else await server.connect(new StdioServerTransport());
-

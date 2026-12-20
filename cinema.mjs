@@ -20,13 +20,13 @@ export function localLists(_,q) {
   if(!list)throw Error('Bu isimde yerel liste yok.');
   return {name:list.name,total:list.films.length,films:list.films.slice(q.offset??0,(q.offset??0)+50)};
 }
-async function api(path,params={}) {
+export async function api(path,params={},body) {
   let token=process.env.TMDB_READ_TOKEN?.trim();
   if(!token)try{token=readFileSync(file('tmdb.token'),'utf8').trim();}catch{}
   if(!token)throw Error('TMDB API Read Access Token eksik. data/tmdb.token dosyasına kaydet.');
   try {
-    const r=await fetch('https://api.themoviedb.org/3/'+path+'?'+new URLSearchParams(params),{
-      headers:{Authorization:'Bearer '+token},signal:AbortSignal.timeout(12000),redirect:'error'});
+    const r=await fetch('https://api.themoviedb.org/3/'+path+(path.includes('?')?'&':'?')+new URLSearchParams(params),{
+      method:body?'POST':'GET',body:body?JSON.stringify(body):undefined,headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},signal:AbortSignal.timeout(12000),redirect:'error'});
     if(!r.ok)throw Error('TMDB HTTP '+r.status);
     return await r.json();
   }catch(e){throw Error(e.message.startsWith('TMDB HTTP')?e.message:'TMDB bağlantısı kurulamadı.');}
@@ -38,21 +38,6 @@ export async function findMovie(_,q) {
 async function resolveId(id){
   const data=await api('find/'+id,{external_source:'imdb_id'});
   return data.movie_results[0]?.id;
-}
-export async function enrich(ratings) {
-  if(!ratings)throw Error('ratings.csv gerekli.');
-  const cache=readLocal('cast.json',{});
-  let added=0;
-  for(const f of ratings.values()){
-    if(f.type!=='Movie'||cache[f.id])continue;
-    const id=await resolveId(f.id);
-    const credits=id?await api('movie/'+id+'/credits'):null;
-    cache[f.id]=credits?.cast.slice(0,10).map(p=>({id:p.id,name:p.name}))??[];
-    save('cast.json',cache);
-    if(++added%25===0)console.log('İşlenen film:',added);
-    await new Promise(r=>setTimeout(r,350));
-  }
-  console.log('Yeni işlenen film:',added);
 }
 export function actors(ratings) {
   const groups=new Map();
