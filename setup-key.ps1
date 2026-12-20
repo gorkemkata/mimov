@@ -1,8 +1,8 @@
 $ErrorActionPreference = 'Stop'
-$Host.UI.RawUI.WindowTitle = 'Personal IMDb - one-time tunnel key setup'
-$dir = Join-Path $env:LOCALAPPDATA 'PersonalIMDb'
+$Host.UI.RawUI.WindowTitle = 'Mimov - one-time tunnel key setup'
+$dir = Join-Path $env:LOCALAPPDATA 'Mimov'
 [void][IO.Directory]::CreateDirectory($dir)
-Write-Host 'Personal IMDb will save this tunnel-only key encrypted for your Windows user.'
+Write-Host 'Mimov will save this tunnel-only key encrypted for your Windows user.'
 Write-Host 'Paste the OpenAI Tunnels Read + Use key and press Enter. Do not use a TMDB key.'
 $key = Read-Host 'Tunnel key' -AsSecureString
 $valid = [Net.NetworkCredential]::new('', $key).Password -match '^sk-(?!admin-)[a-zA-Z0-9_-]{20,}$'

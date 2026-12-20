@@ -11,7 +11,7 @@ test('IMDb MCP offline', async t=>{
   const client=new Client({name:'offline',version:'1'});
   t.after(async()=>{await client.close();rmSync(dir,{recursive:true,force:true});});
   mkdirSync(dir+'/data');
-  for(const file of ['server','account','taste','refresh'])copyFileSync(file+'.mjs',dir+'/'+file+'.mjs');
+  for(const file of ['server','account','taste','refresh','memory'])copyFileSync(file+'.mjs',dir+'/'+file+'.mjs');
   copyFileSync('cinema.mjs',dir+'/cinema.mjs');
   writeFileSync(dir+'/mock.mjs',`
     process.env.TMDB_READ_TOKEN='fixture';
@@ -22,7 +22,7 @@ test('IMDb MCP offline', async t=>{
       {title:'Test',imdb_id:'tt7',genres:[],credits:{crew:[],cast:[{id:1,name:'G'}]}}});
   `);
   await client.connect(new StdioClientTransport({command:process.execPath,args:['--import','./mock.mjs','server.mjs'],cwd:dir}));
-  assert.equal((await client.listTools()).tools.length,15);
+  assert.equal((await client.listTools()).tools.length,18);
   const call=(name,args={})=>client.callTool({name,arguments:args});
   const result=async(name,args)=>JSON.parse((await call(name,args)).content[0].text);
   assert.ok((await call('taste_profile')).isError);
@@ -33,6 +33,26 @@ test('IMDb MCP offline', async t=>{
   writeFileSync(dir+'/data/ratings.csv',header+',Your Rating\ntt1,A,80,"Drama, Comedy",D,Movie,9\ntt4,Z,86,Drama,E,Movie,7');
   const picks=await result('recommend_watchlist',{maxMinutes:100});
   assert.deepEqual(picks.picks.map(f=>f.id),['tt2']);
+  const remember=events=>result('remember_screen_discussion',{events});
+  const recall=terms=>result('recall_screen_history',{terms});
+  const question={subject:'B, Ç',kind:'movie',type:'question',note:'Karakter kimdi?',related:['Örnek Karakter']};
+  assert.equal((await remember([question])).previous.total,0);
+  assert.equal((await remember([question])).saved.length,0);
+  assert.equal((await recall(['ornek karakter'])).current.length,0);
+  assert.equal((await result('recommend_watchlist',{maxMinutes:100})).candidates,1);
+  const seen=await remember([{...question,type:'watched',note:'İzledim.'}]);
+  assert.equal(seen.previous.total,1);
+  assert.equal((await result('recommend_watchlist',{maxMinutes:100})).candidates,0);
+  assert.equal((await recall(['E'])).history.some(e=>e.type==='watched'),true);
+  assert.equal((await result('forget_screen_notes',{ids:[seen.saved[0].id]})).removed,1);
+  assert.equal((await result('recommend_watchlist',{maxMinutes:100})).candidates,1);
+  const series={subject:'Test Series',kind:'series',type:'watching',note:'2. sezondayım'};
+  await remember([series,{kind:'person',subject:'A Director',type:'liked',note:'Görsel dilini seviyorum.'}]);
+  await remember([{...series,type:'paused',note:'Ara verdim.'}]);
+  assert.equal((await recall(['TestSeries'])).current[0].type,'paused');
+  assert.equal((await recall(['Test Series'])).total,2);
+  assert.equal((await result('taste_profile')).conversationMemory.current.length,2);
+  assert.ok((await call('remember_screen_discussion',{events:[{...series,kind:'person'}]})).isError);
   const mark={media:'movie',tmdbId:9,field:'favorite',enabled:true};
   assert.ok((await call('tmdb_mark',mark)).isError);
   writeFileSync(dir+'/data/session.json',JSON.stringify({session_id:'dummy'}));
@@ -86,4 +106,17 @@ test('chronological validation with no future ratings in training',async()=>{
   const db={ratings,watchlist:new Map(ratings)};
   assert.deepEqual(validate(db),{trained:8,heldOut:2,cutoff:'2025-01-09',mae:4,meanOnlyMAE:4});
   assert.equal(recommend(db).candidates,0);
+});
+
+test('daily check compares each list with its own last import',async()=>{
+  const {decide}=await import('./freshness.mjs');
+  const h=3600000, now=1000*h;
+  const run=(hours,updated)=>decide({time:now-hours*h},{updated},now);
+  assert.equal(run(1,'Updated 2d ago'),'skip');
+  assert.equal(run(30,'Updated 2 days ago'),'skip');
+  assert.equal(run(24,'Updated 4h ago'),'export');
+  assert.equal(run(24,'Updated 5d ago'),'skip');
+  assert.equal(run(30,'Updated 1d ago'),'export');
+  assert.equal(run(30,''),'unknown');
+  assert.equal(run(72,'Updated 1d ago'),'export');
 });

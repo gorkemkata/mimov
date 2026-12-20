@@ -16,3 +16,4 @@ session.json
 pending.json
 *.key
 *.pem
+screen-memory.json*

@@ -1,6 +1,6 @@
 $ErrorActionPreference = 'Stop'
 Set-Location -LiteralPath $PSScriptRoot
-$root = Join-Path $env:LOCALAPPDATA 'PersonalIMDb'
+$root = Join-Path $env:LOCALAPPDATA 'Mimov'
 $client = (Resolve-Path 'data/tunnel/tunnel-client.exe').Path
 $server = (Resolve-Path 'server.mjs').Path.Replace('\','/')
 $id = (Get-Content -Raw -LiteralPath 'data/tunnel.id').Trim()

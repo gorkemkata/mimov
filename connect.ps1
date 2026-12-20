@@ -2,14 +2,14 @@ $ErrorActionPreference = 'Stop'
 Set-Location $PSScriptRoot
 $client = Join-Path $PSScriptRoot 'data/tunnel/tunnel-client.exe'
 if (!(Test-Path -LiteralPath $client)) { throw 'Install the verified OpenAI tunnel client in data/tunnel first.' }
-$taskName = 'Personal IMDb - tunnel and app'
+$taskName = 'Mimov - tunnel and app'
 if (Get-ScheduledTask -TaskName $taskName -ErrorAction SilentlyContinue) {
   Start-ScheduledTask -TaskName $taskName
-  Write-Host 'Personal IMDb background task requested.'
+  Write-Host 'Mimov background task requested.'
   return
 }
 if (Get-Process -Name tunnel-client -ErrorAction SilentlyContinue | Where-Object Path -eq $client) {
-  Write-Host 'Personal IMDb is already running.'
+  Write-Host 'Mimov is already running.'
   return
 }
 $id = $env:CONTROL_PLANE_TUNNEL_ID

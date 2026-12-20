@@ -1,4 +1,4 @@
-# Kişisel IMDb
+# Mimov
 
 Node 20+ ile bu klasörde çalışır. Bağımlılıklar eksikse npm ci --ignore-scripts çalıştır.
 
@@ -46,8 +46,17 @@ https://github.com/openai/tunnel-client/releases/latest
 
 ## Windows arka plan görevi
 
-PowerShell 7 ile ./setup-key.ps1 çalıştır. Yalnızca Tunnels Read + Use yetkili anahtar, Windows kullanıcı hesabına bağlı DPAPI ile %LOCALAPPDATA%\PersonalIMDb\runtime.dpapi dosyasına şifreli kaydedilir. Aynı Windows kullanıcısı olarak çalışan yazılımlar bu anahtarı çözebilir. Tünel kimliğini data/tunnel.id dosyasına kaydet.
+PowerShell 7 ile ./setup-key.ps1 çalıştır. Yalnızca Tunnels Read + Use yetkili anahtar, Windows kullanıcı hesabına bağlı DPAPI ile %LOCALAPPDATA%\Mimov\runtime.dpapi dosyasına şifreli kaydedilir. Aynı Windows kullanıcısı olarak çalışan yazılımlar bu anahtarı çözebilir. Tünel kimliğini data/tunnel.id dosyasına kaydet.
 
 ./install-startup.ps1 aynı adlı zamanlanmış görevi kurar veya günceller. Oturum açıldığında görünmeden başlar. Windows dakikada bir görevi kontrol eder. Görev ve dosya kilidi aynı anda ikinci bir yönetici sürecinin çalışmasını önler. Tünel kapanırsa yönetici yeniden açar. Node sunucusu kapanırsa tunnel-client yeniden başlatır. Otomatik başlatma etkinken ./connect.ps1 mevcut görevi kullanır. npm start ayrı bir geliştirme sunucusudur.
 
-Görevin adı Personal IMDb - tunnel and app. Çalışma durumu %LOCALAPPDATA%\PersonalIMDb\status.txt altında tutulur. Bilgisayar kapalıyken, uyurken veya kullanıcı oturumu kapalıyken bağlantı kullanılamaz. PowerShell 7 ya da proje yolu değişirse kurulum komutunu yeniden çalıştır.
+Görevin adı Mimov - tunnel and app. Çalışma durumu %LOCALAPPDATA%\Mimov\status.txt altında tutulur. Bilgisayar kapalıyken, uyurken veya kullanıcı oturumu kapalıyken bağlantı kullanılamaz. PowerShell 7 ya da proje yolu değişirse kurulum komutunu yeniden çalıştır.
+
+## Film ve dizi sohbet hafızası
+
+ChatGPT içinde eklentinin araçlarını yenile ve skills/mimov/SKILL.md dosyasındaki beceriyi kişisel hesabına kur. Araç seçimi ChatGPT’ye bağlıdır. Sunucu sohbetleri kendi başına tarayamaz. Sunucuya aktarılan notlar data/screen-memory.json içinde düz metin olarak saklanır. Git bu dosyayı yok sayar. Yerel not silme ChatGPT sohbetini silmez. IMDb dışa aktarımları yenilenince notlar korunur.
+
+- recall_screen_history bir konuyu ya da yakın geçmişi okur.
+- remember_screen_discussion kısa notları kaydeder ve önceki bağlamı da döndürür. İzleme durumu ve görüş birbirinden bağımsızdır.
+- forget_screen_notes yalnızca belirtilen not kimliklerini siler.
+- Öneri puanları IMDb verilerine dayanır. Sohbetteki açık tercihleri sıralamada değerlendirmesi için ChatGPT’ye ayrıca gönderir. Eşleşmesi kesin olan izlenmiş, izlenmekte olan, ara verilmiş, bırakılmış ve beğenilmemiş filmleri öneri havuzundan çıkarır.
