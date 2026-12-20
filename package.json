@@ -1,0 +1,21 @@
+{
+  "name": "personal-imdb",
+  "version": "1.0.0",
+  "main": "server.mjs",
+  "scripts": {
+    "test": "node --test",
+    "start": "node server.mjs",
+    "check": "node server.mjs --check",
+    "enrich": "node server.mjs --enrich"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "description": "",
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.3",
+    "csv-parse": "^7.0.3",
+    "zod": "^4.6.7"
+  },
+  "private": true
+}
